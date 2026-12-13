@@ -1,42 +1,44 @@
-"""Summarize the MPI measurements and the original OpenMP series, then draw three graphs."""
+"""Summarize the MPI and OpenMP measurements, then draw three graphs."""
 import csv
 from collections import defaultdict
 from pathlib import Path
-from statistics import mean
+from statistics import mean, stdev
+
+from benchmark import MAX_WORKERS, PROFILE_REPEATS, PROCESSES, REPEATS, SIZE, read_mpi_samples, read_openmp_samples
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parent
-FIELDS = ("mode", "p", "forward_s", "back_s", "total_s", "speedup", "efficiency", "max_error", "bcast_max_s")
-
-
-def read_csv(name):
-    with (ROOT / name).open(newline="", encoding="utf-8-sig") as file:
-        rows = list(csv.DictReader(file))
-    if {int(row["N"]) for row in rows} != {2520}:
-        raise ValueError(f"Unexpected matrix size in {name}")
-    return rows
+FIELDS = ("mode", "p", "forward_s", "back_s", "total_s", "speedup", "efficiency",
+          "max_error", "bcast_max_s", "total_std_s")
 
 
 def summarize(mode, groups, baseline, broadcast=None):
     rows = []
     for p, samples in sorted(groups.items()):
-        forward, back, total = map(mean, zip(*(sample[:3] for sample in samples)))
-        error = max(sample[3] for sample in samples)
+        forward_times, back_times, total_times, errors = zip(*samples)
+        forward, back, total = mean(forward_times), mean(back_times), mean(total_times)
         speedup = baseline / total
         rows.append(dict(zip(FIELDS, (
-            mode, p, forward, back, total, speedup, speedup / p, error,
-            broadcast[p] if broadcast is not None else "",
+            mode, p, forward, back, total, speedup, speedup / p, max(errors),
+            broadcast[p] if broadcast is not None else "", stdev(total_times),
         ))))
     return rows
 
 
 def main():
+    with (ROOT / "omp_measurements.csv").open(newline="", encoding="utf-8-sig") as file:
+        omp_samples = read_openmp_samples(file, SIZE, REPEATS, MAX_WORKERS)
+    with (ROOT / "mpi_measurements.csv").open(newline="", encoding="utf-8-sig") as file:
+        mpi_samples = read_mpi_samples(file, SIZE, PROCESSES, REPEATS, profile=False)
+    with (ROOT / "mpi_profile.csv").open(newline="", encoding="utf-8-sig") as file:
+        profile_samples = read_mpi_samples(file, SIZE, PROCESSES, PROFILE_REPEATS, profile=True)
+
     omp = defaultdict(list)
     serial = []
-    for row in read_csv("omp_measurements.csv"):
+    for row in omp_samples:
         sample = tuple(float(row[field]) for field in (
             "Прямой_ход_с", "Обратный_ход_с", "Общее_время_с", "Макс_ошибка",
         ))
@@ -45,17 +47,13 @@ def main():
         else:
             omp[int(row["Потоки"])].append(sample)
     mpi = defaultdict(list)
-    for row in read_csv("mpi_measurements.csv"):
+    for row in mpi_samples:
         mpi[int(row["p"])].append(tuple(float(row[field]) for field in (
             "forward_s", "back_s", "total_s", "max_error",
         )))
     profile = defaultdict(list)
-    for row in read_csv("mpi_profile.csv"):
+    for row in profile_samples:
         profile[int(row["p"])].append(float(row["bcast_max_s"]))
-    if (set(omp) != set(range(1, 11)) or set(mpi) != set(omp)
-        or len(serial) != 100 or any(len(samples) != 100 for samples in (*omp.values(), *mpi.values()))
-        or set(profile) != set(mpi) or any(len(samples) != 20 for samples in profile.values())):
-        raise ValueError("Unexpected number of samples")
     omp_rows = summarize("openmp", omp, mean(serial))
     mpi_rows = summarize("mpi", mpi, mean(sample[2] for sample in mpi[1]),
                          {p: mean(samples) for p, samples in profile.items()})
@@ -71,20 +69,28 @@ def main():
         ("speedup", 1, "Ускорение", "graph2_speedup.png"),
         ("efficiency", 100, "Эффективность, %", "graph3_efficiency.png"),
     ):
-        fig, ax = plt.subplots(figsize=(7.4, 3.6), layout="constrained")
-        for rows, legend, style, color in (
-            (omp_rows, "OpenMP (ЛР № 3)", "s-", "#b45309"),
-            (mpi_rows, "MPI (ЛР № 6)", "o-", "#0369a1"),
+        fig, ax = plt.subplots(figsize=(7.4, 2.85), layout="constrained")
+        for rows, label_name, baseline_label, style, color in (
+            (mpi_rows, "MPI", "1 процесс", "o-", "#0369a1"),
+            (omp_rows, "OpenMP", "последовательный код", "s-", "#a54b08"),
         ):
-            ax.plot([row["p"] for row in rows], [row[field] * scale for row in rows],
-                    style, color=color, label=legend, markersize=4, linewidth=1.6)
+            workers = [row["p"] for row in rows]
+            values = [row[field] * scale for row in rows]
+            if field == "total_s":
+                ax.errorbar(workers, values, yerr=[row["total_std_s"] * scale for row in rows],
+                            fmt=style, color=color, label=label_name, markersize=4, linewidth=1.5,
+                            capsize=2, elinewidth=0.8)
+            else:
+                ax.plot(workers, values, style, color=color, label=f"{label_name} ({baseline_label})",
+                        markersize=4, linewidth=1.5)
         ax.set_xticks(sorted(mpi))
         ax.set_xlabel("Число процессов MPI или потоков OpenMP")
         ax.set_ylabel(label)
         ax.set_ylim(bottom=0)
-        ax.grid(alpha=0.25)
+        ax.grid(axis="y", alpha=0.22)
+        ax.spines[["top", "right"]].set_visible(False)
         ax.legend()
-        fig.savefig(ROOT / name, dpi=170)
+        fig.savefig(ROOT / name, dpi=220)
         plt.close(fig)
 
 

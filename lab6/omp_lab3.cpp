@@ -119,6 +119,7 @@ bool check_solution(const std::vector<double>& x, const std::vector<double>& x_r
     for (int i = 0; i < N; i++)
     {
         double err = fabs(x[i] - x_ref[i]);
+        if (!std::isfinite(err)) { max_err = INFINITY; return false; }
         if (err > max_err) { max_err = err; }
     }
 

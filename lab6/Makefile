@@ -11,7 +11,7 @@ run:
 plot:
 	python3 plot.py
 
-report:
+report: plot
 	typst compile report.typ report.pdf
 
 .PHONY: check run plot report

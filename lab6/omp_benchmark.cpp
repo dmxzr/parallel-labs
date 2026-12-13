@@ -93,6 +93,12 @@ int main(int argc, char** argv)
     }
 
     omp_set_dynamic(0);
+    if (max_threads > omp_get_thread_limit())
+    {
+        fprintf(stderr, "Requested up to %d threads, but OpenMP allows at most %d.\n",
+                max_threads, omp_get_thread_limit());
+        return 1;
+    }
 
     const unsigned seed = 920215;
     srand(seed);
@@ -122,8 +128,9 @@ int main(int argc, char** argv)
 
     printf("N,Тип,Потоки,Повтор,Прямой_ход_с,Обратный_ход_с,Общее_время_с,Макс_ошибка\n");
     std::mt19937 order_generator(seed);
-    for (int repeat = 1; repeat <= repeats; repeat++)
+    for (int index = 0; index < repeats; index++)
     {
+        const int repeat = index + 1;
         std::shuffle(configurations.begin(), configurations.end(), order_generator);
         for (const Configuration& configuration : configurations)
         {
