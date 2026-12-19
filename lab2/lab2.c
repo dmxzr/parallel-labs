@@ -38,6 +38,19 @@ int main(int argc, char **argv)
     omp_set_dynamic(0);
     omp_set_num_threads(threads);
 
+    int actual_threads = 0;
+#pragma omp parallel
+    {
+#pragma omp single
+        actual_threads = omp_get_num_threads();
+    }
+    if (actual_threads != threads)
+    {
+        fprintf(stderr, "Requested %d threads, but OpenMP created %d.\n", threads, actual_threads);
+        free(array);
+        return 1;
+    }
+
     FILE *samples_file = NULL;
     if (samples_path != NULL)
     {

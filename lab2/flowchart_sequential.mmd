@@ -1,11 +1,19 @@
+---
+config:
+  theme: neutral
+  htmlLabels: false
+  markdownAutoWrap: false
+  flowchart:
+    rankSpacing: 22
+    nodeSpacing: 20
+    padding: 8
+    wrappingWidth: 340
+---
 flowchart TD
-    A([Начало]) --> B["Инициализация"]
-
-    B --> D{"Конец массива?"}
-
-    D -- Да --> E(["Вернуть −1"])
-    D -- Нет --> F{"Текущий равен цели?"}
-
-    F -- Да --> G(["Вернуть индекс i"])
-    F -- Нет --> H["Инкремент"]
-    H --> D
+    Start([Начало]) --> Init["Начать с индекса i = 0"]
+    Init --> EndOfArray{"Массив просмотрен?"}
+    EndOfArray -- Да --> Absent(["Вернуть −1"])
+    EndOfArray -- Нет --> Match{"Элемент a[i] равен цели?"}
+    Match -- Да --> Found(["Вернуть индекс i"])
+    Match -- Нет --> Next["Увеличить i на 1"]
+    Next --> EndOfArray

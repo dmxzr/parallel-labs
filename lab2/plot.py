@@ -29,7 +29,7 @@ def main():
     rows = read_results(args.input)
     threads = [int(row["потоки"]) for row in rows]
     experimental_time = [
-        float(row["экспериментальное_время_среднее_с"]) for row in rows
+        1000 * float(row["экспериментальное_время_среднее_с"]) for row in rows
     ]
     experimental_speedup = [
         float(row["экспериментальное_ускорение"]) for row in rows
@@ -43,15 +43,19 @@ def main():
     theoretical_efficiency = [
         float(row["теоретическая_эффективность"]) for row in rows
     ]
-    alpha = float(rows[0]["альфа_подбора"])
+    alpha = rows[0]["альфа_подбора"].replace(".", ",")
+    model_label = f"Модель Амдала (α = {alpha})"
+    baseline_time = experimental_time[threads.index(1)]
+    theoretical_time = [baseline_time / speedup for speedup in theoretical_speedup]
 
     plots = [
         (
             f"graph1_time_vs_p{args.suffix}.png",
             "Среднее время выполнения по числу потоков",
-            "Среднее время, с",
+            "Время, мс",
             [
-                (experimental_time, "-", "Экспериментальное время"),
+                (experimental_time, "-", "Эксперимент"),
+                (theoretical_time, "--", model_label),
             ],
         ),
         (
@@ -59,8 +63,8 @@ def main():
             "Ускорение по числу потоков",
             "Ускорение",
             [
-                (experimental_speedup, "-", "Экспериментальное ускорение"),
-                (theoretical_speedup, "--", f"Модель Амдала (α = {alpha:.2f})"),
+                (experimental_speedup, "-", "Эксперимент"),
+                (theoretical_speedup, "--", model_label),
             ],
         ),
         (
@@ -68,35 +72,31 @@ def main():
             "Эффективность по числу потоков",
             "Эффективность",
             [
-                (experimental_efficiency, "-", "Экспериментальная эффективность"),
-                (
-                    theoretical_efficiency,
-                    "--",
-                    f"Модель Амдала (α = {alpha:.2f})",
-                ),
+                (experimental_efficiency, "-", "Эксперимент"),
+                (theoretical_efficiency, "--", model_label),
             ],
         ),
     ]
 
     for filename, title, ylabel, curves in plots:
-        fig, ax = plt.subplots(figsize=(9, 5.5))
+        fig, ax = plt.subplots(figsize=(7.6, 2.8), layout="constrained")
         for values, style, label in curves:
-            ax.plot(threads, values, linestyle=style, marker="o", label=label)
+            ax.plot(threads, values, linestyle=style, marker="o", markersize=3.5, label=label)
         ax.set_title(title)
         ax.set_xlabel("Число потоков")
         ax.set_ylabel(ylabel)
         ax.set_xticks(threads)
-        ax.grid(True, linestyle="--", alpha=0.4)
+        ax.set_ylim(bottom=0)
+        ax.grid(axis="y", alpha=0.25)
         ax.legend()
-        fig.tight_layout()
-        fig.savefig(os.path.join(ROOT, filename), dpi=160)
+        fig.savefig(os.path.join(ROOT, filename), dpi=220)
         plt.close(fig)
 
     if args.compare:
         baseline_rows = read_results(args.compare)
         baseline_threads = [int(row["потоки"]) for row in baseline_rows]
         baseline_time = [
-            float(row["экспериментальное_время_среднее_с"])
+            1000 * float(row["экспериментальное_время_среднее_с"])
             for row in baseline_rows
         ]
         baseline_speedup = [
@@ -107,7 +107,7 @@ def main():
             (
                 f"graph4_time_system_comparison{args.suffix}.png",
                 "Сравнение времени выполнения в разных системах",
-                "Среднее время, с",
+                "Время, мс",
                 [
                     (baseline_threads, baseline_time, "-", "Linux: Kali, Intel Core i5-10300H"),
                     (threads, experimental_time, "-", "macOS: Apple M5"),
@@ -125,17 +125,17 @@ def main():
         ]
 
         for filename, title, ylabel, curves in comparisons:
-            fig, ax = plt.subplots(figsize=(9, 5.5))
+            fig, ax = plt.subplots(figsize=(7.6, 2.8), layout="constrained")
             for x_values, y_values, style, label in curves:
-                ax.plot(x_values, y_values, linestyle=style, marker="o", label=label)
+                ax.plot(x_values, y_values, linestyle=style, marker="o", markersize=3.5, label=label)
             ax.set_title(title)
             ax.set_xlabel("Число потоков")
             ax.set_ylabel(ylabel)
             ax.set_xticks(threads)
-            ax.grid(True, linestyle="--", alpha=0.4)
+            ax.set_ylim(bottom=0)
+            ax.grid(axis="y", alpha=0.25)
             ax.legend()
-            fig.tight_layout()
-            fig.savefig(os.path.join(ROOT, filename), dpi=160)
+            fig.savefig(os.path.join(ROOT, filename), dpi=220)
             plt.close(fig)
 
     print("Графики построены.")

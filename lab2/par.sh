@@ -29,7 +29,11 @@ for output in "${OUTPUTS[@]}"; do
     fi
 done
 
-"${CC:-gcc}" -O2 -fopenmp lab2.c -o "$BINARY"
+default_cc=gcc
+if [[ $(uname -s) == Darwin ]] && command -v gcc-16 >/dev/null; then
+    default_cc=gcc-16
+fi
+"${CC:-$default_cc}" -O2 -fopenmp lab2.c -o "$BINARY"
 
 export OMP_PROC_BIND=FALSE
 unset OMP_PLACES

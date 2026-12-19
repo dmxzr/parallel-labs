@@ -1,0 +1,18 @@
+---
+config:
+  theme: neutral
+  htmlLabels: false
+  markdownAutoWrap: false
+  flowchart:
+    rankSpacing: 22
+    nodeSpacing: 20
+    padding: 8
+    wrappingWidth: 340
+---
+flowchart TD
+    Start([Начало]) --> Init["Раздать индексы потокам<br/>Минимум потока = INT_MAX"]
+    Init --> Scan["Проверить все свои элементы<br/>и найти минимальный индекс"]
+    Scan --> Reduce["Объединить индексы редукцией min"]
+    Reduce --> Match{"Есть совпадение?"}
+    Match -- Да --> Found(["Вернуть минимальный индекс"])
+    Match -- Нет --> Absent(["Вернуть −1"])

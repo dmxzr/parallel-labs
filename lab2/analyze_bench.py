@@ -8,6 +8,7 @@ import statistics
 ROOT = os.path.dirname(os.path.abspath(__file__))
 REPEATS = 500
 FIT_MAX_THREADS = 4
+ALPHA_STEPS = 10_000
 
 
 def read_samples(path):
@@ -15,7 +16,12 @@ def read_samples(path):
     with open(path, newline="", encoding="utf-8") as file:
         for row in csv.DictReader(file):
             threads = int(row["threads"])
-            samples.setdefault(threads, []).append(float(row["time_s"]))
+            repeat = int(row["repeat"])
+            elapsed = float(row["time_s"])
+            measurements = samples.setdefault(threads, {})
+            if repeat in measurements or not math.isfinite(elapsed) or elapsed <= 0:
+                raise ValueError(f"Invalid sample: {row}")
+            measurements[repeat] = elapsed
     return samples
 
 
@@ -32,22 +38,15 @@ def fit_alpha(mean_times):
         threads for threads in sorted(mean_times) if threads <= FIT_MAX_THREADS
     ]
 
-    best_alpha = None
-    best_rmse = float("inf")
-    for hundredths in range(10, 99):
-        alpha = hundredths / 100.0
-        rmse = math.sqrt(
-            sum(
-                (measured_speedups[p] - amdahl_speedup(p, alpha)) ** 2
-                for p in fit_threads
-            )
-            / len(fit_threads)
+    def mean_squared_error(alpha):
+        return statistics.mean(
+            (measured_speedups[p] - amdahl_speedup(p, alpha)) ** 2
+            for p in fit_threads
         )
-        if rmse < best_rmse:
-            best_alpha = alpha
-            best_rmse = rmse
 
-    return best_alpha, best_rmse, measured_speedups
+    candidates = (step / ALPHA_STEPS for step in range(ALPHA_STEPS + 1))
+    best_alpha = min(candidates, key=mean_squared_error)
+    return best_alpha, math.sqrt(mean_squared_error(best_alpha)), measured_speedups
 
 
 def main():
@@ -62,14 +61,13 @@ def main():
         raise ValueError(
             f"Expected measurements for thread counts 1..16; got {sorted(samples)}"
         )
-    for threads, values in samples.items():
-        if len(values) != REPEATS:
-            raise ValueError(
-                f"Expected {REPEATS} measurements for {threads} threads; got {len(values)}"
-            )
+    expected_repeats = set(range(1, REPEATS + 1))
+    for threads, measurements in samples.items():
+        if set(measurements) != expected_repeats:
+            raise ValueError(f"Expected repeats 1..{REPEATS} for {threads} threads")
 
     mean_times = {
-        threads: statistics.mean(values) for threads, values in samples.items()
+        threads: statistics.mean(measurements.values()) for threads, measurements in samples.items()
     }
     alpha, rmse, experimental_speedups = fit_alpha(mean_times)
 
@@ -82,6 +80,7 @@ def main():
         "теоретическая_эффективность",
         "отклонение_ускорения_проц",
         "альфа_подбора",
+        "стандартное_отклонение_времени_с",
     ]
     with open(args.output, "w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=fields)
@@ -103,14 +102,15 @@ def main():
                     "теоретическое_ускорение": f"{theoretical_speedup:.6f}",
                     "теоретическая_эффективность": f"{theoretical_speedup / threads:.6f}",
                     "отклонение_ускорения_проц": f"{deviation:.2f}",
-                    "альфа_подбора": f"{alpha:.2f}",
+                    "альфа_подбора": f"{alpha:.4f}",
+                    "стандартное_отклонение_времени_с": f"{statistics.stdev(samples[threads].values()):.8f}",
                 }
             )
 
     print(f"Проверено: по {REPEATS} измерений для p=1..16.")
     print(
         f"Подбор α по средним ускорениям для p=1..{FIT_MAX_THREADS}: "
-        f"α={alpha:.2f}, RMSE={rmse:.4f}."
+        f"α={alpha:.4f}, RMSE={rmse:.4f}."
     )
     print(f"Сводная таблица записана в {args.output}.")
 
