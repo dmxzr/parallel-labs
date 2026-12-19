@@ -102,7 +102,7 @@ print(f'Уникальных значений: {len(unique)}: {[f"{v:.6e}" for v
 print(f'Частоты: {dict(counter)}')
 print(f'Допуск/ошибка = {TOLERANCE / err:.3e} (порядков: {np.log10(TOLERANCE / err):.2f})')
 
-fig, ax = plt.subplots(figsize=(11, 6), constrained_layout=True)
+fig, ax = plt.subplots(figsize=(9, 5), constrained_layout=True)
 
 # Декадные корзины от 1e-15 до 1e-4: значение попадает в корзину [1e-14, 1e-13]
 bins = np.logspace(-15, -4, 12)
@@ -120,20 +120,21 @@ ax.axvline(TOLERANCE, color='#CC3311', linestyle='--', linewidth=1.8, zorder=2)
 ax.text(TOLERANCE * 0.55, n * 0.55, 'допуск из программы\n$10^{-6}$',
         ha='right', va='center', fontsize=12, color='#CC3311')
 
-# Подпись единственного столбца
-bin_lo, bin_hi = 1e-14, 1e-13
-ax.annotate(f'все {n} измерений:\n$5.9508\\cdot 10^{{-14}}$',
-            xy=(np.sqrt(bin_lo * bin_hi), counts[nonzero][0]),
-            xytext=(2.2e-12, n * 0.92),
-            fontsize=12, color='#243447', ha='left', va='top',
-            arrowprops=dict(arrowstyle='->', color='#64748B', lw=1.2))
+# Подпись единственного столбца, если все ошибки совпадают
+if len(unique) == 1 and np.any(nonzero):
+    bin_index = np.flatnonzero(nonzero)[0]
+    mantissa, exponent = f'{err:.4e}'.split('e')
+    ax.annotate(f'{n} измерений\n${mantissa}\\cdot 10^{{{int(exponent)}}}$',
+                xy=(np.sqrt(edges[bin_index] * edges[bin_index + 1]), counts[bin_index]),
+                xytext=(2.2e-12, n * 0.92),
+                fontsize=12, color='#243447', ha='left', va='top',
+                arrowprops=dict(arrowstyle='->', color='#64748B', lw=1.2))
 
-ax.set_title('Ошибка решения детерминирована: все 1700 измерений дают\n'
-             'одну и ту же максимальную ошибку $5.95\\cdot 10^{-14}$ при допуске $10^{-6}$',
-             loc='left')
+ax.set_title('Гистограмма максимальной ошибки решения СЛАУ')
 ax.set_xlabel('Максимальная покомпонентная ошибка $\\max_i\\,|x_i - x_{ref,i}|$', fontsize=13)
 ax.set_ylabel('Частота (число измерений)', fontsize=13)
 ax.set_xticks([1e-15, 1e-14, 1e-13, 1e-12, 1e-11, 1e-10, 1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4])
+ax.xaxis.set_minor_locator(mticker.NullLocator())
 ax.yaxis.set_major_locator(mticker.MaxNLocator(integer=True))
 
 fig.savefig(OUT, dpi=300, facecolor='white')
